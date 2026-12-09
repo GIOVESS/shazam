@@ -54,3 +54,9 @@ Use the Supabase pooler string (Project Settings, Database, Connection string, T
 - ShazamIO is unofficial and can break without notice. The fallback is optional (sidebar toggle).
 - Browser microphone access needs HTTPS, which Streamlit Cloud provides.
 - The in-app Library screen is your recognition history (songs, artists, recent cards with cover art and Spotify links). It is stored per browser in `shazam.history`, keyed by a random device id, with no accounts. Covers come from Shazam or the iTunes search API.
+
+## Android app
+
+`android/` is a small WebView shell that loads the deployed Streamlit app full screen, asks for microphone access and shows a retry screen when offline. The URL is `appUrl` in `android/gradle.properties`.
+
+Build: install the Android SDK (platform 34, build-tools 34.0.0), set `sdk.dir` in `android/local.properties`, then run `gradle assembleDebug` in `android/`. The APK lands in `android/app/build/outputs/apk/debug/`. For the Play Store, replace the debug signing config with your own keystore.

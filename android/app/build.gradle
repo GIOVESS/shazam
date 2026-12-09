@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+def appUrl = (project.findProperty('appUrl') ?: 'https://shazam-gio.streamlit.app/').toString()
+
+android {
+    namespace 'com.giospatial.shazam'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.giospatial.shazam'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'APP_URL', "\"${appUrl}\""
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug   // replace with your own keystore for the Play Store
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

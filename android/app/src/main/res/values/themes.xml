@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Listen" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/midnight</item>
+        <item name="android:statusBarColor">@color/midnight</item>
+        <item name="android:navigationBarColor">@color/midnight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
