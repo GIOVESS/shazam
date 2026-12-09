@@ -1,0 +1,134 @@
+"""Engine tests on synthetic music. Run: pytest -q"""
+import io
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from engine import fingerprint as fp
+from engine.audio import load_mono
+from engine.lyrics import current_index, parse_lrc
+from engine.recognize import recognize_local
+from engine.store import MemoryStore, DuplicateSongError
+
+SR = 44100
+
+
+def make_track(seed: int, seconds: float = 40.0, sr: int = SR) -> np.ndarray:
+    """Random melody + bass with harmonics and noisy percussion hits."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * sr)
+    out = np.zeros(n, np.float32)
+    pos = 0
+    base = rng.uniform(110, 220)
+    steps = rng.choice([0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19], size=400)
+    for step in steps:
+        dur = rng.uniform(0.15, 0.5)
+        length = int(dur * sr)
+        if pos + length >= n:
+            break
+        tt = np.arange(length) / sr
+        f0 = base * 2 ** (step / 12)
+        env = np.exp(-4 * tt)
+        note = sum(a * np.sin(2 * np.pi * f0 * h * tt) for h, a in ((1, 1.0), (2, 0.5), (3, 0.3)))
+        out[pos:pos + length] += (note * env).astype(np.float32) * 0.3
+        if rng.random() < 0.5:
+            tb = np.arange(length) / sr
+            out[pos:pos + length] += 0.2 * np.sin(2 * np.pi * (base / 2) * 2 ** (rng.integers(0, 8) / 12) * tb).astype(np.float32)
+        if rng.random() < 0.3:
+            hit = int(0.05 * sr)
+            out[pos:pos + hit] += rng.normal(0, 0.15, hit).astype(np.float32)
+        pos += length
+    return out / (np.abs(out).max() + 1e-9)
+
+
+def to_wav(x: np.ndarray, sr: int = SR) -> bytes:
+    buf = io.BytesIO()
+    sf.write(buf, x, sr, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
+
+
+def add_noise(x: np.ndarray, snr_db: float, rng) -> np.ndarray:
+    p = np.mean(x ** 2)
+    noise = rng.normal(0, np.sqrt(p / 10 ** (snr_db / 10)), len(x))
+    return (x + noise).astype(np.float32)
+
+
+@pytest.fixture(scope="module")
+def library():
+    store = MemoryStore()
+    tracks = {}
+    for seed in range(1, 6):
+        x = make_track(seed)
+        tracks[seed] = x
+        samples, dur = load_mono(to_wav(x))
+        h, t = fp.fingerprint(samples)
+        sid = store.add_song(f"Song {seed}", f"Artist {seed}", dur, h, t)
+        assert sid == seed
+    return store, tracks
+
+
+def test_fingerprint_density():
+    samples, dur = load_mono(to_wav(make_track(1)))
+    h, _ = fp.fingerprint(samples)
+    per_sec = len(h) / dur
+    print(f"hashes per second: {per_sec:.0f}")
+    assert 20 < per_sec < 400
+
+
+def test_hash_fits_int32():
+    samples, _ = load_mono(to_wav(make_track(2)))
+    h, t = fp.fingerprint(samples)
+    assert h.dtype == np.int32 and h.min() >= 0 and t.min() >= 0
+
+
+@pytest.mark.parametrize("snr_db", [30, 10, 3])
+def test_match_with_noise_and_offset(library, snr_db):
+    store, tracks = library
+    rng = np.random.default_rng(100 + snr_db)
+    correct = 0
+    trials = 0
+    for seed, x in tracks.items():
+        for _ in range(2):
+            start_s = rng.uniform(2, 28)
+            clip = x[int(start_s * SR): int((start_s + 8) * SR)]
+            clip = add_noise(clip, snr_db, rng) * rng.uniform(0.4, 1.0)
+            m = recognize_local(store, to_wav(np.clip(clip, -1, 1)))
+            trials += 1
+            if m and m.title == f"Song {seed}":
+                correct += 1
+                assert abs((m.position_s - 8.0) - start_s) < 0.15, (m.position_s, start_s)
+    print(f"snr {snr_db} dB: {correct}/{trials}")
+    assert correct / trials >= (0.9 if snr_db >= 10 else 0.7)
+
+
+def test_unknown_song_not_matched(library):
+    store, _ = library
+    other = make_track(999)
+    rng = np.random.default_rng(7)
+    for _ in range(3):
+        s = rng.uniform(2, 28)
+        clip = add_noise(other[int(s * SR): int((s + 8) * SR)], 15, rng)
+        assert recognize_local(store, to_wav(np.clip(clip, -1, 1))) is None
+
+
+def test_silence_returns_none(library):
+    store, _ = library
+    assert recognize_local(store, to_wav(np.zeros(8 * SR, np.float32))) is None
+
+
+def test_duplicate_and_delete():
+    store = MemoryStore()
+    h = np.arange(10, dtype=np.int32)
+    sid = store.add_song("A", "B", 1.0, h, h)
+    with pytest.raises(DuplicateSongError):
+        store.add_song("A", "B", 1.0, h, h)
+    store.delete_song(sid)
+    assert store.list_songs() == [] and store.match_rows(h, h) == []
+
+
+def test_lrc_parse_and_index():
+    r = parse_lrc("[00:12.50] Hello\n[01:05.5][01:20.25] Chorus\n[00:03] intro\nnoise")
+    assert [x[0] for x in r] == [3.0, 12.5, 65.5, 80.25]
+    t = [x[0] for x in r]
+    assert current_index(t, 0) == -1 and current_index(t, 3.5) == 0 and current_index(t, 70) == 2
