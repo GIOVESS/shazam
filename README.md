@@ -12,7 +12,7 @@ A Shazam style music recognizer built on its own audio fingerprinting engine, wi
 6. Lyrics come from LRCLIB, preferring the recording version whose duration is closest to the matched song. The lyric clock runs in the browser, anchored to the instant recording stopped, so server and network delay never shift the lines. The sync buttons on the lyrics screen nudge by half a second.
 
 ```
-app.py               Streamlit shell (Listen, Library, How it works)
+app.py               Streamlit shell (listener plus a collapsed Library admin in the sidebar)
 components/listener/    custom component: mic capture, ripple UI, result card, live lyrics
 engine/fingerprint.py   spectrogram, peaks, pair hashing
 engine/store.py         MemoryStore, PostgresStore, vote ranking

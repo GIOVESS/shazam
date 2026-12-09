@@ -62,17 +62,12 @@ def cached_lyrics(artist: str, title: str, duration_hint=None):
 
 
 def inject_css() -> None:
-    """Immersive dark shell: hide Streamlit chrome, pill tabs, midnight-teal background."""
+    """Immersive dark shell: hide Streamlit chrome, midnight-teal background."""
     st.markdown(
         """<style>
         #MainMenu, footer, header[data-testid="stHeader"] { visibility: hidden; height: 0; }
         .stApp { background: #020d12; }
         .block-container { padding: 0.5rem 0.75rem 2rem; max-width: 540px; }
-        .stTabs [role="tablist"] { gap: 8px; justify-content: center; border-bottom: 0 !important; }
-        .stTabs button[role="tab"] { height: 40px; padding: 0 18px; border-radius: 20px; background: #072630; color: #8fb0b6; }
-        .stTabs button[role="tab"][aria-selected="true"] { background: #f5b942; color: #1b1200; font-weight: 700; }
-        .stTabs button[role="tab"][aria-selected="true"] p { color: #1b1200; }
-        .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
         h1 { text-align: center; }
         iframe { border: 0; border-radius: 20px; }
         </style>""",
@@ -194,34 +189,8 @@ def library_tab(store) -> None:
 
 
 # --------------------------------------------------------------------------
-# About tab
-# --------------------------------------------------------------------------
-def about_tab(store, backend: str) -> None:
-    songs = store.list_songs()
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Songs", len(songs))
-    c2.metric("Hashes", f"{sum(s.fp_count for s in songs):,}")
-    c3.metric("Frame", f"{fp.FRAME_S * 1000:.0f} ms")
-    st.caption(f"Storage: {backend}")
-    st.markdown(
-        """
-**How recognition works**
-
-1. The clip is resampled to 11.025 kHz mono and turned into a spectrogram with an FFT.
-2. Only the loudest local peaks are kept, a sparse constellation of (frequency, time) points.
-3. Each peak is paired with the next few peaks, and every pair becomes a hash of
-   (frequency 1, frequency 2, time gap).
-4. The hashes are looked up in the database. Each hit votes for an offset, the time difference
-   between the song and the clip. A true match piles its votes onto one offset.
-5. If nothing in your library matches, the clip goes to the Shazam global catalog.
-6. Lyrics come from LRCLIB. The lyric clock runs in your browser, anchored to the moment recording stopped, so server delay never shifts the lines.
-"""
-    )
-
-
-# --------------------------------------------------------------------------
 def main() -> None:
-    st.set_page_config(page_title="Listen", page_icon="🎵", layout="centered")
+    st.set_page_config(page_title="Listen", page_icon="🎵", layout="centered", initial_sidebar_state="collapsed")
     inject_css()
     store, backend = get_store()
 
@@ -231,14 +200,10 @@ def main() -> None:
         if backend.startswith("in-memory") and secret("DATABASE_URL") and st.button("Retry database"):
             get_store.clear()
             st.rerun()
+        with st.expander("Library admin"):
+            library_tab(store)
 
-    listen, library, about = st.tabs(["Listen", "Library", "How it works"])
-    with listen:
-        listen_tab(store, use_fallback)
-    with library:
-        library_tab(store)
-    with about:
-        about_tab(store, backend)
+    listen_tab(store, use_fallback)
 
 
 main()
