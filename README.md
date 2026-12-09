@@ -9,10 +9,11 @@ A Shazam style music recognizer built on its own audio fingerprinting engine, wi
 3. Peak pairs become 26 bit hashes: frequency 1, frequency 2, time gap.
 4. Hashes are looked up in Postgres. Each hit votes for `song_time - clip_time`. A real match produces one sharp offset spike, which also gives the playback position for lyric sync.
 5. No confident match in your library: the clip goes to ShazamIO (unofficial) for the global catalog.
-6. Lyrics come from LRCLIB and scroll from the matched position.
+6. Lyrics come from LRCLIB, preferring the recording version whose duration is closest to the matched song. The lyric clock runs in the browser, anchored to the instant recording stopped, so server and network delay never shift the lines. The sync buttons on the lyrics screen nudge by half a second.
 
 ```
-app.py               Streamlit UI (Listen, Library, How it works)
+app.py               Streamlit shell (Listen, Library, How it works)
+components/listener/    custom component: mic capture, ripple UI, result card, live lyrics
 engine/fingerprint.py   spectrogram, peaks, pair hashing
 engine/store.py         MemoryStore, PostgresStore, vote ranking
 engine/recognize.py     library match then Shazam fallback

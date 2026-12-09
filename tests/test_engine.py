@@ -132,3 +132,21 @@ def test_lrc_parse_and_index():
     assert [x[0] for x in r] == [3.0, 12.5, 65.5, 80.25]
     t = [x[0] for x in r]
     assert current_index(t, 0) == -1 and current_index(t, 3.5) == 0 and current_index(t, 70) == 2
+
+
+def test_rank_hits_prefers_matching_version():
+    from engine.lyrics import rank_hits
+
+    hits = [
+        {"trackName": "Song (Live)", "artistName": "Artist", "duration": 300, "syncedLyrics": "[00:01.0] a"},
+        {"trackName": "Song", "artistName": "Artist", "duration": 215, "syncedLyrics": "[00:01.0] a"},
+        {"trackName": "Song", "artistName": "Artist", "duration": 240, "syncedLyrics": None, "plainLyrics": "x"},
+        {"trackName": "Song", "artistName": "Artist", "duration": 180, "syncedLyrics": "[00:01.0] a"},
+    ]
+    best = rank_hits(hits, "Song", "Artist", 214.0)[0]
+    assert best["duration"] == 215
+    # without a duration hint an exact title match with sync still beats the live cut
+    assert rank_hits(hits, "Song", "Artist", None)[0]["trackName"] == "Song"
+    # featured artist suffix in the title is ignored when comparing
+    h2 = [{"trackName": "Lwetse", "artistName": "Xduppy", "duration": 200, "syncedLyrics": "[00:01.0] a"}]
+    assert rank_hits(h2, "Lwetse (feat. DJ Maphorisa)", "Xduppy", 200)[0]["trackName"] == "Lwetse"

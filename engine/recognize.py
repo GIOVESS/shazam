@@ -25,6 +25,7 @@ class Match:
     position_s: float           # song position at the END of the sample
     votes: Optional[int] = None
     cover_url: Optional[str] = None
+    duration_s: Optional[float] = None  # known only for library songs
 
 
 def recognize_local(store: Store, data: bytes) -> Optional[Match]:
@@ -42,7 +43,19 @@ def recognize_local(store: Store, data: bytes) -> Optional[Match]:
     return Match(
         title=song.title, artist=song.artist, source="library",
         position_s=best.delta * fp.FRAME_S + duration, votes=best.votes,
+        duration_s=song.duration_s,
     )
+
+
+def _to_wav(samples, sr: int) -> bytes:
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    buf = io.BytesIO()
+    sf.write(buf, np.clip(samples, -1.0, 1.0), sr, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
 
 
 async def _shazam(data: bytes) -> dict:
@@ -51,8 +64,21 @@ async def _shazam(data: bytes) -> dict:
     return await Shazam().recognize(data)
 
 
+SHAZAM_MAX_CLIP_S = 12.0  # Shazam signs a 12 s window; keep the clip inside it
+
+
 def recognize_shazam(data: bytes) -> Optional[Match]:
-    _, duration = load_mono(data)
+    """Global catalog lookup.
+
+    matchOffset is the song position at the START of the signed audio, so the song
+    position at the end of the clip is offset + clip length. The clip must be at most
+    one signing window, otherwise the offset would refer to an unknown slice of it.
+    """
+    samples, duration = load_mono(data)
+    if duration > SHAZAM_MAX_CLIP_S:
+        keep = int(SHAZAM_MAX_CLIP_S * fp.SAMPLE_RATE)
+        samples, duration = samples[-keep:], SHAZAM_MAX_CLIP_S
+        data = _to_wav(samples, fp.SAMPLE_RATE)
     try:
         result = asyncio.run(_shazam(data))
     except Exception as exc:

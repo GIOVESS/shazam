@@ -7,13 +7,11 @@ Secrets (.streamlit/secrets.toml or Streamlit Cloud settings):
 """
 from __future__ import annotations
 
-import hashlib
+import base64
 import hmac
-import html
 import logging
 import os
 import re
-import time
 from pathlib import Path
 from typing import Optional
 
@@ -21,17 +19,16 @@ import streamlit as st
 
 from engine import fingerprint as fp
 from engine.audio import AudioDecodeError, load_mono
-from engine.lyrics import current_index, fetch_lyrics, position_s
+from components.listener import listener
+from engine.lyrics import fetch_lyrics
 from engine.recognize import Match, RecognitionError, recognize
 from engine.store import DuplicateSongError, MemoryStore, PostgresStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("shazam_app")
 
-REFRESH_S = 0.3
-LINES_BEFORE, LINES_AFTER = 2, 5
+LISTEN_SECONDS = 8
 AUDIO_TYPES = ["mp3", "wav", "flac", "ogg", "m4a"]
-BG, DIM, NEAR, ACCENT = "#06232b", "#5f8f96", "#9cc4c9", "#f5b942"
 
 
 # --------------------------------------------------------------------------
@@ -60,19 +57,24 @@ def get_store():
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def cached_lyrics(artist: str, title: str):
-    return fetch_lyrics(artist, title)
+def cached_lyrics(artist: str, title: str, duration_hint=None):
+    return fetch_lyrics(artist, title, duration_hint)
 
 
 def inject_css() -> None:
+    """Immersive dark shell: hide Streamlit chrome, pill tabs, midnight-teal background."""
     st.markdown(
-        f"""<style>
-        .lyr-wrap {{ padding: 1rem 0.25rem; line-height: 1.35; }}
-        .lyr {{ color: {DIM}; font-size: 1.05rem; margin: 0.35rem 0; }}
-        .lyr.near {{ color: {NEAR}; }}
-        .lyr.now {{ color: {ACCENT}; font-size: 1.8rem; font-weight: 700; margin: 0.8rem 0; }}
-        .meta h2 {{ color: {ACCENT}; margin: 0; }}
-        .meta p {{ color: {NEAR}; margin: 0; }}
+        """<style>
+        #MainMenu, footer, header[data-testid="stHeader"] { visibility: hidden; height: 0; }
+        .stApp { background: #020d12; }
+        .block-container { padding: 0.5rem 0.75rem 2rem; max-width: 540px; }
+        .stTabs [role="tablist"] { gap: 8px; justify-content: center; border-bottom: 0 !important; }
+        .stTabs button[role="tab"] { height: 40px; padding: 0 18px; border-radius: 20px; background: #072630; color: #8fb0b6; }
+        .stTabs button[role="tab"][aria-selected="true"] { background: #f5b942; color: #1b1200; font-weight: 700; }
+        .stTabs button[role="tab"][aria-selected="true"] p { color: #1b1200; }
+        .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none !important; }
+        h1 { text-align: center; }
+        iframe { border: 0; border-radius: 20px; }
         </style>""",
         unsafe_allow_html=True,
     )
@@ -81,91 +83,47 @@ def inject_css() -> None:
 # --------------------------------------------------------------------------
 # Listen tab
 # --------------------------------------------------------------------------
-def handle_sample(store, data: bytes, use_fallback: bool) -> None:
-    received = time.monotonic()
-    with st.spinner("Listening..."):
-        try:
-            match: Optional[Match] = recognize(store, data, use_fallback)
-        except RecognitionError as exc:
-            st.error(str(exc))
-            return
-        except AudioDecodeError as exc:
-            st.error(str(exc))
-            return
+def process_recording(store, value: dict, use_fallback: bool) -> dict:
+    """Turn a browser recording into the payload the listener component renders."""
+    rid = value["id"]
+    try:
+        data = base64.b64decode(value["wav_b64"])
+        match: Optional[Match] = recognize(store, data, use_fallback)
+    except (RecognitionError, AudioDecodeError) as exc:
+        return {"id": rid, "status": "error", "message": str(exc)}
+    except Exception as exc:
+        log.exception("Recording processing failed")
+        return {"id": rid, "status": "error", "message": f"Unexpected error: {exc}"}
 
     if match is None:
-        st.warning("No match. Move closer to the speaker, or record a bit longer.")
-        return
+        return {"id": rid, "status": "nomatch"}
 
-    with st.spinner("Fetching lyrics..."):
-        lyrics = cached_lyrics(match.artist, match.title)
-
-    st.session_state["now"] = {
-        "match": match,
-        "lyrics": lyrics,
-        "anchor_mono": received,        # sample ended when the recording arrived
-        "anchor_pos": match.position_s,
-    }
-    st.session_state["nudge"] = 0.0
+    lyrics = cached_lyrics(match.artist, match.title, match.duration_s)
     log.info("Matched %s - %s via %s", match.artist, match.title, match.source)
-
-
-@st.fragment(run_every=REFRESH_S)
-def lyric_view() -> None:
-    now = st.session_state.get("now")
-    if not now:
-        st.info("Record a few seconds of a song to begin.")
-        return
-    lyrics = now["lyrics"]
-    if lyrics is None:
-        st.warning("Song identified, but no lyrics were found online.")
-        return
-    if not lyrics.synced:
-        st.warning("Only unsynced lyrics are available for this song.")
-        st.text(lyrics.plain or "")
-        return
-
-    pos = position_s(now["anchor_mono"], now["anchor_pos"], st.session_state.get("nudge", 0.0))
-    times = [t for t, _ in lyrics.synced]
-    idx = current_index(times, pos)
-    lo, hi = max(0, idx - LINES_BEFORE), min(len(times), idx + LINES_AFTER + 1)
-
-    rows = []
-    if idx < 0:
-        rows.append('<div class="lyr now">...</div>')
-    for i in range(lo, hi):
-        cls = "now" if i == idx else ("near" if abs(i - idx) == 1 else "")
-        text = html.escape(lyrics.synced[i][1]) or "&#9834;"
-        rows.append(f'<div class="lyr {cls}">{text}</div>')
-    st.markdown(f'<div class="lyr-wrap">{"".join(rows)}</div>', unsafe_allow_html=True)
-    st.caption(f"Position {int(pos // 60)}:{pos % 60:04.1f}")
+    return {
+        "id": rid,
+        "status": "match",
+        "title": match.title,
+        "artist": match.artist,
+        "source": match.source,
+        "votes": match.votes,
+        "cover_url": match.cover_url,
+        # song position at the END of the clip; the browser adds elapsed time itself
+        "position_s": match.position_s,
+        "lyrics": None if lyrics is None else {
+            "synced": [[t, text] for t, text in lyrics.synced],
+            "plain": lyrics.plain,
+        },
+    }
 
 
 def listen_tab(store, use_fallback: bool) -> None:
-    audio = st.audio_input("Record 6 to 10 seconds of music playing nearby", key="mic")
-    if audio is not None:
-        data = audio.getvalue()
-        digest = hashlib.md5(data).hexdigest()
-        if st.session_state.get("last_digest") != digest:
-            st.session_state["last_digest"] = digest
-            handle_sample(store, data, use_fallback)
-
-    now = st.session_state.get("now")
-    if now:
-        m: Match = now["match"]
-        cols = st.columns([1, 3])
-        if m.cover_url:
-            cols[0].image(m.cover_url, use_container_width=True)
-        source = (f"Matched in your library ({m.votes} aligned hashes)"
-                  if m.source == "library" else "Matched via the Shazam global catalog")
-        cols[1].markdown(
-            f'<div class="meta"><h2>{html.escape(m.title)}</h2>'
-            f"<p>{html.escape(m.artist)}</p><p>{source}</p></div>",
-            unsafe_allow_html=True,
-        )
-        st.slider("Sync nudge (seconds). Raise if lyrics lag, lower if they run ahead",
-                  -5.0, 5.0, 0.0, 0.1, key="nudge")
-    lyric_view()
+    result = st.session_state.get("listener_result")
+    value = listener(result=result, listen_seconds=LISTEN_SECONDS, key="listener")
+    if value and value.get("id") != st.session_state.get("last_recording_id"):
+        st.session_state["last_recording_id"] = value["id"]
+        st.session_state["listener_result"] = process_recording(store, value, use_fallback)
+        st.rerun()
 
 
 # --------------------------------------------------------------------------
@@ -256,18 +214,17 @@ def about_tab(store, backend: str) -> None:
 4. The hashes are looked up in the database. Each hit votes for an offset, the time difference
    between the song and the clip. A true match piles its votes onto one offset.
 5. If nothing in your library matches, the clip goes to the Shazam global catalog.
-6. Lyrics come from LRCLIB and are scrolled from the matched song position.
+6. Lyrics come from LRCLIB. The lyric clock runs in your browser, anchored to the moment recording stopped, so server delay never shifts the lines.
 """
     )
 
 
 # --------------------------------------------------------------------------
 def main() -> None:
-    st.set_page_config(page_title="Shazam", page_icon="🎧", layout="centered")
+    st.set_page_config(page_title="Listen", page_icon="🎵", layout="centered")
     inject_css()
     store, backend = get_store()
 
-    st.title("Shazam")
     with st.sidebar:
         use_fallback = st.toggle("Shazam fallback for songs not in my library", value=True)
         st.caption(f"Storage: {backend}")
