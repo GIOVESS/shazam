@@ -12,7 +12,7 @@ A Shazam style music recognizer built on its own audio fingerprinting engine, wi
 6. Lyrics come from LRCLIB, preferring the recording version whose duration is closest to the matched song. The lyric clock runs in the browser, anchored to the instant recording stopped, so server and network delay never shift the lines. The sync buttons on the lyrics screen nudge by half a second.
 
 ```
-app.py               Streamlit shell (listener plus a collapsed Library admin in the sidebar)
+app.py               Streamlit shell (listener, per-device history, admin uploader in the sidebar)
 components/listener/    custom component: mic capture, ripple UI, result card, live lyrics
 engine/fingerprint.py   spectrogram, peaks, pair hashing
 engine/store.py         MemoryStore, PostgresStore, vote ranking
@@ -49,7 +49,8 @@ Use the Supabase pooler string (Project Settings, Database, Connection string, T
 
 ## Notes
 
-- Fingerprinting finds songs in your own library. Add them in the Library tab as `Artist - Title.mp3`. Only fingerprints are stored, not audio. Use music you have the rights to.
+- Fingerprinting finds songs in your own library. Add them from the sidebar's Library admin as `Artist - Title.mp3`. Only fingerprints are stored, not audio. Use music you have the rights to.
 - Storage is roughly 50 to 150 hashes per second of audio, so about 10 to 30 MB per 3 minute song including indexes.
 - ShazamIO is unofficial and can break without notice. The fallback is optional (sidebar toggle).
 - Browser microphone access needs HTTPS, which Streamlit Cloud provides.
+- The in-app Library screen is your recognition history (songs, artists, recent cards with cover art and Spotify links). It is stored per browser in `shazam.history`, keyed by a random device id, with no accounts. Covers come from Shazam or the iTunes search API.

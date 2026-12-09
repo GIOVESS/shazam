@@ -34,6 +34,17 @@ class Song:
 
 
 @dataclass(frozen=True)
+class HistoryEntry:
+    id: int
+    title: str
+    artist: str
+    cover_url: Optional[str]
+    spotify_url: Optional[str]
+    source: str
+    found_at: float  # unix seconds
+
+
+@dataclass(frozen=True)
 class Candidate:
     song_id: int
     delta: int   # song_frame - query_frame at the best alignment
@@ -47,6 +58,13 @@ class Store(Protocol):
     def get_song(self, song_id: int) -> Optional[Song]: ...
     def list_songs(self) -> list: ...
     def delete_song(self, song_id: int) -> None: ...
+    def add_history(self, device: str, title: str, artist: str, cover_url: Optional[str],
+                    spotify_url: Optional[str], source: str) -> None: ...
+    def list_history(self, device: str, limit: int = 200) -> list: ...
+    def delete_history(self, device: str, entry_id: int) -> None: ...
+
+
+HISTORY_CAP = 500  # per device, oldest entries are dropped beyond this
 
 
 # --------------------------------------------------------------------------
@@ -95,6 +113,8 @@ class MemoryStore:
         self._t = np.empty(0, np.int32)
         self._s = np.empty(0, np.int64)
         self._index = None  # lazily sorted view
+        self._history: list = []   # (device, HistoryEntry)
+        self._next_hid = 1
 
     def add_song(self, title, artist, duration_s, hashes, times) -> int:
         if any(s.title == title and s.artist == artist for s in self._songs.values()):
@@ -151,6 +171,20 @@ class MemoryStore:
         self._h, self._t, self._s = self._h[keep], self._t[keep], self._s[keep]
         del self._songs[song_id]
         self._index = None
+
+    def add_history(self, device, title, artist, cover_url, spotify_url, source) -> None:
+        import time
+
+        entry = HistoryEntry(self._next_hid, title, artist, cover_url, spotify_url, source, time.time())
+        self._next_hid += 1
+        self._history.append((device, entry))
+
+    def list_history(self, device, limit=200) -> list:
+        rows = [e for d, e in self._history if d == device]
+        return sorted(rows, key=lambda e: -e.id)[:limit]
+
+    def delete_history(self, device, entry_id) -> None:
+        self._history = [(d, e) for d, e in self._history if not (d == device and e.id == entry_id)]
 
 
 # --------------------------------------------------------------------------
@@ -223,3 +257,30 @@ class PostgresStore:
     def delete_song(self, song_id) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM shazam.songs WHERE id = %s", (song_id,))
+
+    def add_history(self, device, title, artist, cover_url, spotify_url, source) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO shazam.history (device, title, artist, cover_url, spotify_url, source) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (device, title, artist, cover_url, spotify_url, source),
+            )
+            conn.execute(
+                "DELETE FROM shazam.history WHERE device = %s AND id NOT IN ("
+                "SELECT id FROM shazam.history WHERE device = %s ORDER BY found_at DESC, id DESC LIMIT %s)",
+                (device, device, HISTORY_CAP),
+            )
+
+    def list_history(self, device, limit=200) -> list:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, title, artist, cover_url, spotify_url, source, "
+                "EXTRACT(EPOCH FROM found_at)::float8 FROM shazam.history "
+                "WHERE device = %s ORDER BY found_at DESC, id DESC LIMIT %s",
+                (device, limit),
+            ).fetchall()
+        return [HistoryEntry(*r) for r in rows]
+
+    def delete_history(self, device, entry_id) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM shazam.history WHERE device = %s AND id = %s", (device, entry_id))

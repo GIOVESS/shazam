@@ -16,6 +16,7 @@ _FRONTEND = Path(__file__).resolve().parent / "frontend"
 _component = components.declare_component("shazam_listener", path=str(_FRONTEND))
 
 
-def listener(result: Optional[dict] = None, listen_seconds: int = 8, key: str = "listener"):
-    """Render the listener. Returns the latest recording payload, or None."""
-    return _component(result=result, listen_seconds=listen_seconds, key=key, default=None)
+def listener(result: Optional[dict] = None, library: Optional[dict] = None,
+             listen_seconds: int = 8, key: str = "listener"):
+    """Render the listener. Returns the latest event ({kind: hello|recording|delete, ...}), or None."""
+    return _component(result=result, library=library, listen_seconds=listen_seconds, key=key, default=None)

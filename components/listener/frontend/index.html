@@ -27,6 +27,7 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
 #app[data-mode="result"] #s-result,
 #app[data-mode="lyrics"] #s-lyrics,
 #app[data-mode="message"] #s-msg { display: flex; }
+#app[data-mode="library"] #s-library { display: flex; }
 
 .iconbtn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; transition: background .2s; }
 .iconbtn:hover { background: rgba(255,255,255,.08); }
@@ -109,6 +110,48 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
 .synchead { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 12px 16px; color: var(--muted); font-size: .9rem; }
 .synchead .readout { min-width: 120px; text-align: center; font-variant-numeric: tabular-nums; }
 
+/* idle library entry */
+.libbtn { position: absolute; right: 12px; top: 14px; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px;
+  border-radius: 22px; background: var(--panel); font-weight: 600; transition: background .2s; }
+.libbtn:hover { background: var(--ring); }
+.libbtn svg.ic { width: 20px; height: 20px; }
+.libbtn .dot { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--amber); color: var(--amber-ink); font-size: .8rem; display: grid; place-items: center; }
+
+/* library */
+#s-library { overflow-y: auto; scrollbar-width: none; background: var(--bg); }
+#s-library::-webkit-scrollbar { display: none; }
+#s-library .topbar { position: sticky; top: 0; background: linear-gradient(to bottom, var(--bg) 70%, rgba(2,13,18,0)); }
+#s-library .ttl { flex: 1; text-align: center; font-weight: 700; font-size: 1.15rem; }
+.lrow { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 16px 22px; text-align: left; font-size: 1.05rem; font-weight: 600; transition: background .2s; }
+.lrow:hover { background: rgba(255,255,255,.04); }
+.lrow .cnt { color: var(--muted); font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
+.lrow .cnt svg.ic { width: 18px; height: 18px; }
+.sec { padding: 18px 22px 8px; display: flex; align-items: center; gap: 10px; }
+.sec h2 { margin: 0; font-size: 1.25rem; }
+.badge { padding: 3px 8px; border-radius: 6px; background: var(--amber); color: var(--amber-ink); font-size: .7rem; font-weight: 800; letter-spacing: .5px; }
+.sub { margin: 0; padding: 0 22px 10px; color: var(--muted); font-size: .9rem; }
+.chips { display: flex; gap: 10px; padding: 4px 22px 14px; overflow-x: auto; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.cchip { flex: none; padding: 9px 16px; border-radius: 20px; background: var(--panel); font-weight: 600; font-size: .92rem; transition: background .2s, color .2s; }
+.cchip[aria-pressed="true"] { background: var(--amber); color: var(--amber-ink); }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; padding: 6px 22px 40px; }
+.card { position: relative; min-width: 0; }
+.card .art { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: linear-gradient(160deg, #0a3a45, #04141a); }
+.card .art svg { position: absolute; inset: 30%; width: 40%; height: 40%; opacity: .25; }
+.card .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.card .t { margin: 9px 0 2px; font-weight: 600; font-size: .98rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .a { margin: 0 0 8px; color: var(--muted); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .foot { display: flex; align-items: center; justify-content: space-between; }
+.tag { display: inline-block; padding: 4px 10px; border-radius: 12px; background: var(--panel); color: var(--text); font-size: .8rem; font-weight: 600; text-decoration: none; }
+a.tag:hover { background: var(--ring); }
+.dots { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.dots:hover { background: rgba(255,255,255,.08); }
+.menu { position: absolute; right: 0; bottom: 40px; z-index: 5; min-width: 150px; padding: 6px; border-radius: 12px; background: var(--ring); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.menu button { display: block; width: 100%; text-align: left; padding: 11px 12px; border-radius: 8px; font-weight: 600; }
+.menu button:hover { background: rgba(255,255,255,.08); }
+.menu .danger { color: #ff8a80; }
+.empty { padding: 40px 28px; text-align: center; color: var(--muted); }
+
 /* message */
 #s-msg { align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 24px; }
 #s-msg h2 { margin: 0; font-size: 1.5rem; } #s-msg p { margin: 0; color: var(--muted); max-width: 320px; }
@@ -135,6 +178,7 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
 <div id="app" data-mode="idle">
 
   <section id="s-idle" class="screen" aria-label="Start listening">
+    <button class="libbtn" id="btnLibrary" aria-label="Open library"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Library<span class="dot" id="libCount" hidden>0</span></button>
     <h1>Tap to listen</h1>
     <button class="bigbtn" id="btnStart" aria-label="Start listening for music"><svg><use href="#logo"/></svg></button>
     <p>Hold your device near the music</p>
@@ -175,6 +219,24 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
       <span class="readout" id="syncReadout">Sync 0.0s</span>
       <button class="iconbtn" id="btnFwdHalf" aria-label="Skip ahead half a second"><svg class="ic" viewBox="0 0 24 24"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg></button>
     </div>
+  </section>
+
+  <section id="s-library" class="screen" aria-label="Library">
+    <div class="topbar">
+      <button class="iconbtn" id="btnLibBack" aria-label="Back"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <div class="ttl">Library</div>
+      <span style="width:48px"></span>
+    </div>
+    <button class="lrow" id="rowSongs"><span>Songs</span><span class="cnt"><b id="cntSongs">0</b><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <button class="lrow" id="rowArtists"><span>Artists</span><span class="cnt"><b id="cntArtists">0</b><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+    <div id="explore" hidden>
+      <div class="sec"><h2>Explore</h2><span class="badge">NEW</span></div>
+      <p class="sub">Your top artists</p>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="sec"><h2 id="recentTitle">Recent</h2></div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="libEmpty" hidden>No songs yet. Songs you identify show up here.</div>
   </section>
 
   <section id="s-msg" class="screen" aria-live="polite">
@@ -297,7 +359,7 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
         $('listenTitle').textContent = 'Identifying the song';
         $('listenSub').textContent = 'Hang on, matching what we heard';
         pendingId = myId;
-        ST.value({ id: myId, wav_b64: toBase64(wav), sr: sr, ts: Date.now() });
+        ST.value({ kind: 'recording', device: device, id: myId, wav_b64: toBase64(wav), sr: sr, ts: Date.now() });
         clearTimeout(timeoutT);
         timeoutT = setTimeout(function () { if (pendingId === myId && handledId !== myId) { pendingId = null; showMessage('Taking too long', 'The server did not answer. Please try again.'); } }, 45000);
       }
@@ -379,11 +441,91 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
   ['touchstart', 'wheel', 'pointerdown'].forEach(function (ev) { $('scroller').addEventListener(ev, function () { pausedUntil = performance.now() + 4000; }, { passive: true }); });
   setInterval(function () { if (app.dataset.mode === 'lyrics' && synced && performance.now() > pausedUntil && pausedUntil) { pausedUntil = 0; center(activeIdx, true); } }, 500);
 
-  function share() {
-    if (!current) return;
-    var text = current.title + ' by ' + current.artist;
+  /* ---- device id and library ---- */
+  function uuid() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(16).slice(2); }
+  var device = null;
+  try { device = localStorage.getItem('shazam_device'); } catch (e) {}
+  if (!device) { device = uuid(); try { localStorage.setItem('shazam_device', device); } catch (e) {} }
+  var lib = null, libKey = '', artistFilter = null, helloSent = false, openMenu = null;
+
+  function hello() { if (helloSent) return; helloSent = true; ST.value({ kind: 'hello', id: 'hello-' + uuid(), device: device }); }
+  function httpsOnly(u) { return typeof u === 'string' && u.indexOf('https://') === 0; }
+
+  function topArtists(rows) {
+    var m = {};
+    rows.forEach(function (r) { m[r.artist] = (m[r.artist] || 0) + 1; });
+    return Object.keys(m).sort(function (a, b) { return m[b] - m[a] || a.localeCompare(b); }).slice(0, 10).map(function (k) { return { name: k, n: m[k] }; });
+  }
+  function closeMenu() { if (openMenu) { openMenu.remove(); openMenu = null; } }
+
+  function cardFor(r) {
+    var c = document.createElement('div'); c.className = 'card';
+    var art = document.createElement('div'); art.className = 'art';
+    art.innerHTML = '<svg><use href="#logo"/></svg>';
+    if (httpsOnly(r.cover_url)) { var im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = r.cover_url; im.onerror = function () { im.remove(); }; art.appendChild(im); }
+    var t = document.createElement('p'); t.className = 't'; t.textContent = r.title;
+    var a = document.createElement('p'); a.className = 'a'; a.textContent = r.artist;
+    var foot = document.createElement('div'); foot.className = 'foot';
+    var tag;
+    if (httpsOnly(r.spotify_url)) { tag = document.createElement('a'); tag.href = r.spotify_url; tag.target = '_blank'; tag.rel = 'noopener noreferrer'; tag.textContent = 'Spotify'; }
+    else { tag = document.createElement('span'); tag.textContent = 'Shazam'; }
+    tag.className = 'tag';
+    var dots = document.createElement('button'); dots.className = 'dots'; dots.setAttribute('aria-label', 'More options for ' + r.title);
+    dots.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';
+    dots.addEventListener('click', function (ev) {
+      ev.stopPropagation(); var same = openMenu && openMenu.parentNode === c; closeMenu(); if (same) return;
+      var m = document.createElement('div'); m.className = 'menu';
+      var sh = document.createElement('button'); sh.textContent = 'Share song';
+      sh.addEventListener('click', function () { closeMenu(); shareText(r.title + ' by ' + r.artist); });
+      var del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Delete';
+      del.addEventListener('click', function () { closeMenu(); removeEntry(r.id); });
+      m.appendChild(sh); m.appendChild(del); c.appendChild(m); openMenu = m;
+    });
+    foot.appendChild(tag); foot.appendChild(dots);
+    c.appendChild(art); c.appendChild(t); c.appendChild(a); c.appendChild(foot);
+    return c;
+  }
+
+  function renderLibrary() {
+    closeMenu();
+    var rows = lib ? lib.recent : [];
+    $('cntSongs').textContent = lib ? lib.songs : 0;
+    $('cntArtists').textContent = lib ? lib.artists : 0;
+    var badge = $('libCount'); badge.hidden = !(lib && lib.songs); badge.textContent = lib ? lib.songs : 0;
+    var arts = topArtists(rows);
+    $('explore').hidden = arts.length === 0;
+    var chips = $('chips'); chips.textContent = '';
+    arts.forEach(function (x) {
+      var b = document.createElement('button'); b.className = 'cchip'; b.textContent = x.name + ' ' + x.n;
+      b.setAttribute('aria-pressed', artistFilter === x.name ? 'true' : 'false');
+      b.addEventListener('click', function () { artistFilter = artistFilter === x.name ? null : x.name; renderLibrary(); });
+      chips.appendChild(b);
+    });
+    if (artistFilter && !arts.some(function (x) { return x.name === artistFilter; })) artistFilter = null;
+    var shown = artistFilter ? rows.filter(function (r) { return r.artist === artistFilter; }) : rows;
+    $('recentTitle').textContent = artistFilter ? artistFilter : 'Recent';
+    var grid = $('grid'); grid.textContent = '';
+    shown.forEach(function (r) { grid.appendChild(cardFor(r)); });
+    $('libEmpty').hidden = rows.length !== 0;
+  }
+  function removeEntry(id) {
+    if (!lib) return;
+    lib.recent = lib.recent.filter(function (r) { return r.id !== id; });
+    lib.songs = lib.recent.length; lib.artists = topArtists(lib.recent).length ? new Set(lib.recent.map(function (r) { return r.artist.toLowerCase(); })).size : 0;
+    renderLibrary();
+    ST.value({ kind: 'delete', id: 'del-' + uuid(), entry_id: id, device: device });
+  }
+  function setLibrary(l) {
+    var key = JSON.stringify(l || null);
+    if (key === libKey) return;
+    libKey = key; lib = l; renderLibrary();
+  }
+  document.addEventListener('click', function (ev) { if (openMenu && !openMenu.contains(ev.target)) closeMenu(); });
+
+  function share() { if (current) shareText(current.title + ' by ' + current.artist); }
+  function shareText(text) {
     try {
-      if (navigator.share) { navigator.share({ title: current.title, text: text }).catch(function () {}); return; }
+      if (navigator.share) { navigator.share({ title: text, text: text }).catch(function () {}); return; }
     } catch (e) {}
     try { navigator.clipboard.writeText(text).then(function () { toast('Copied to clipboard'); }, function () { toast(text); }); }
     catch (e) { toast(text); }
@@ -397,6 +539,10 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
   $('btnBack').addEventListener('click', function () { setMode('idle'); });
   $('btnLyrics').addEventListener('click', function () { setMode('lyrics'); });
   $('btnLyBack').addEventListener('click', function () { setMode('result'); });
+  $('btnLibrary').addEventListener('click', function () { artistFilter = null; renderLibrary(); setMode('library'); $('s-library').scrollTop = 0; });
+  $('btnLibBack').addEventListener('click', function () { setMode('idle'); });
+  $('rowSongs').addEventListener('click', function () { artistFilter = null; renderLibrary(); });
+  $('rowArtists').addEventListener('click', function () { var e = $('explore'); if (!e.hidden) e.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); });
   $('btnShare').addEventListener('click', share);
   $('btnLyShare').addEventListener('click', share);
   $('btnBackHalf').addEventListener('click', function () { nudge = Math.round((nudge - 0.5) * 10) / 10; updateReadout(); activeIdx = -2; });
@@ -409,6 +555,8 @@ svg.ic { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-wid
     var args = d.args || {};
     if (args.listen_seconds) listenSeconds = args.listen_seconds;
     sizeFrame();
+    hello();
+    setLibrary(args.library || null);
     var r = args.result;
     if (r && r.id && r.id === pendingId && r.id !== handledId) { handledId = r.id; handleResult(r); }
   });

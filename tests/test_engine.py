@@ -150,3 +150,40 @@ def test_rank_hits_prefers_matching_version():
     # featured artist suffix in the title is ignored when comparing
     h2 = [{"trackName": "Lwetse", "artistName": "Xduppy", "duration": 200, "syncedLyrics": "[00:01.0] a"}]
     assert rank_hits(h2, "Lwetse (feat. DJ Maphorisa)", "Xduppy", 200)[0]["trackName"] == "Lwetse"
+
+
+# --- history and Shazam response parsing ------------------------------------
+def test_history_is_per_device_and_deletable():
+    from engine.store import MemoryStore
+
+    store = MemoryStore()
+    store.add_history("dev-aaaaaaaa", "Song A", "Artist 1", None, None, "library")
+    store.add_history("dev-aaaaaaaa", "Song B", "Artist 2", "https://x/c.jpg", "https://open.spotify.com/search/b", "shazam")
+    store.add_history("dev-bbbbbbbb", "Other", "Someone", None, None, "shazam")
+    rows = store.list_history("dev-aaaaaaaa")
+    assert [r.title for r in rows] == ["Song B", "Song A"]          # newest first
+    assert len(store.list_history("dev-bbbbbbbb")) == 1
+    store.delete_history("dev-bbbbbbbb", rows[0].id)                 # wrong device: no effect
+    assert len(store.list_history("dev-aaaaaaaa")) == 2
+    store.delete_history("dev-aaaaaaaa", rows[0].id)
+    assert [r.title for r in store.list_history("dev-aaaaaaaa")] == ["Song A"]
+
+
+def test_parse_shazam_handles_dict_and_model_shapes():
+    from types import SimpleNamespace as NS
+
+    from engine.recognize import parse_shazam
+
+    legacy = {"track": {"title": "T", "subtitle": "A", "images": {"coverarthq": "https://c"}},
+              "matches": [{"offset": 5.5}]}
+    m = parse_shazam(legacy, 8.0)
+    assert (m.title, m.artist, m.cover_url) == ("T", "A", "https://c")
+    assert abs(m.position_s - 13.5) < 1e-9
+
+    model = NS(track=NS(title="T2", subtitle="A2", photo_url="https://p", shazam_url="https://www.shazam.com/track/1",
+                        spotify_uri_query="a%20b", providers=[], apple_music_url=None),
+               matches=[NS(offset=1.0)])
+    m = parse_shazam(model, 8.0)
+    assert m.cover_url == "https://p" and m.position_s == 9.0
+    assert m.spotify_url.startswith("https://open.spotify.com/search/")
+    assert parse_shazam(NS(track=None, matches=[]), 8.0) is None

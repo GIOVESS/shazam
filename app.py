@@ -21,7 +21,7 @@ from engine import fingerprint as fp
 from engine.audio import AudioDecodeError, load_mono
 from components.listener import listener
 from engine.lyrics import fetch_lyrics
-from engine.recognize import Match, RecognitionError, recognize
+from engine.recognize import Match, RecognitionError, itunes_cover, recognize
 from engine.store import DuplicateSongError, MemoryStore, PostgresStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -78,7 +78,45 @@ def inject_css() -> None:
 # --------------------------------------------------------------------------
 # Listen tab
 # --------------------------------------------------------------------------
-def process_recording(store, value: dict, use_fallback: bool) -> dict:
+DEVICE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+def clean_device(value) -> Optional[str]:
+    """Device ids are random strings made by the browser. Anything else is ignored."""
+    return value if isinstance(value, str) and DEVICE_RE.match(value) else None
+
+
+def library_payload(store, device: Optional[str]) -> Optional[dict]:
+    """Recognition history of one device, shaped for the Library screen."""
+    if not device:
+        return None
+    try:
+        rows = store.list_history(device, 200)
+    except Exception:
+        log.exception("History lookup failed")
+        return None
+    return {
+        "songs": len(rows),
+        "artists": len({r.artist.lower() for r in rows}),
+        "recent": [
+            {"id": r.id, "title": r.title, "artist": r.artist, "cover_url": r.cover_url,
+             "spotify_url": r.spotify_url, "found_at": r.found_at}
+            for r in rows
+        ],
+    }
+
+
+def remember(store, device: Optional[str], match: Match) -> None:
+    if not device:
+        return
+    try:
+        cover = match.cover_url or itunes_cover(match.title, match.artist)
+        store.add_history(device, match.title, match.artist, cover, match.spotify_url, match.source)
+    except Exception:
+        log.exception("Could not save history")
+
+
+def process_recording(store, value: dict, use_fallback: bool, device: Optional[str] = None) -> dict:
     """Turn a browser recording into the payload the listener component renders."""
     rid = value["id"]
     try:
@@ -93,6 +131,7 @@ def process_recording(store, value: dict, use_fallback: bool) -> dict:
     if match is None:
         return {"id": rid, "status": "nomatch"}
 
+    remember(store, device, match)
     lyrics = cached_lyrics(match.artist, match.title, match.duration_s)
     log.info("Matched %s - %s via %s", match.artist, match.title, match.source)
     return {
@@ -103,6 +142,7 @@ def process_recording(store, value: dict, use_fallback: bool) -> dict:
         "source": match.source,
         "votes": match.votes,
         "cover_url": match.cover_url,
+        "spotify_url": match.spotify_url,
         # song position at the END of the clip; the browser adds elapsed time itself
         "position_s": match.position_s,
         "lyrics": None if lyrics is None else {
@@ -113,12 +153,30 @@ def process_recording(store, value: dict, use_fallback: bool) -> dict:
 
 
 def listen_tab(store, use_fallback: bool) -> None:
-    result = st.session_state.get("listener_result")
-    value = listener(result=result, listen_seconds=LISTEN_SECONDS, key="listener")
-    if value and value.get("id") != st.session_state.get("last_recording_id"):
-        st.session_state["last_recording_id"] = value["id"]
-        st.session_state["listener_result"] = process_recording(store, value, use_fallback)
-        st.rerun()
+    device = st.session_state.get("device")
+    value = listener(
+        result=st.session_state.get("listener_result"),
+        library=library_payload(store, device),
+        listen_seconds=LISTEN_SECONDS,
+        key="listener",
+    )
+    if not value or value.get("id") == st.session_state.get("last_event_id"):
+        return
+    st.session_state["last_event_id"] = value["id"]
+    kind = value.get("kind", "recording")
+    value_device = clean_device(value.get("device"))
+    if value_device:
+        st.session_state["device"] = value_device
+    device = st.session_state.get("device")
+
+    if kind == "recording":
+        st.session_state["listener_result"] = process_recording(store, value, use_fallback, device)
+    elif kind == "delete" and device and isinstance(value.get("entry_id"), int):
+        try:
+            store.delete_history(device, value["entry_id"])
+        except Exception:
+            log.exception("History delete failed")
+    st.rerun()
 
 
 # --------------------------------------------------------------------------
